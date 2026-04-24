@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CSV Images to Links</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      background: #111827;
+      color: #f9fafb;
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 24px;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .hint {
+      font-size: 12px;
+      color: #9ca3af;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .upload-section {
+      background: #1f2937;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+      border: 1px solid #374151;
+    }
+    .upload-section h2 {
+      margin: 0 0 8px 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .upload-section p {
+      margin: 0 0 12px 0;
+      font-size: 12px;
+      color: #9ca3af;
+    }
+    .file-info {
+      font-size: 12px;
+      color: #22c55e;
+      margin-top: 8px;
+      display: none;
+    }
+    .file-info.has-file {
+      display: block;
+    }
+    .buttons {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    button {
+      border-radius: 999px;
+      border: none;
+      padding: 8px 16px;
+      font-size: 14px;
+      cursor: pointer;
+      background: #3b82f6;
+      color: #f9fafb;
+      font-weight: 500;
+    }
+    button.secondary {
+      background: #374151;
+    }
+    button.primary {
+      background: #22c55e;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    button:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+    .status {
+      font-size: 13px;
+      color: #d1d5db;
+      margin-bottom: 8px;
+      min-height: 18px;
+    }
+    .progress-wrapper {
+      height: 10px;
+      background: #1f2937;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #22c55e);
+      transition: width 0.1s linear;
+    }
+    textarea {
+      width: 100%;
+      height: 180px;
+      resize: vertical;
+      border-radius: 8px;
+      border: 1px solid #374151;
+      background: #020617;
+      color: #f9fafb;
+      padding: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 13px;
+      margin-bottom: 12px;
+      box-sizing: border-box;
+    }
+    .how-to {
+      font-size: 11px;
+      color: #ffffff;
+      line-height: 1.4;
+      border-top: 1px solid #374151;
+      padding-top: 10px;
+      margin-top: 8px;
+    }
+    input[type="file"] {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>CSV Images to Links</h1>
+    <p class="hint">
+      Upload your Whatnot inventory CSV and product images. The tool will upload images to Litterbox and automatically add the image URLs to your CSV in the correct order. Upload links expire after 24h, so make sure to upload your completed CSV to inventory quickly! Visit the 
+      <a 
+        href="https://help.whatnot.com/hc/en-us/articles/7440530071821-Bulk-import-products-from-a-CSV-file"
+        target="_blank"
+        rel="noopener noreferrer"
+        style="font-weight: bold; color: #ff4d4d; text-decoration: none;"
+      >
+        CSV Help Center article
+      </a> 
+      for the CSV template and inventory upload instructions.
+    </p>
+
+    <!-- CSV Upload Section -->
+    <div class="upload-section">
+      <h2>Step 1: Upload Inventory CSV</h2>
+      <p>Select your Whatnot inventory CSV file with all product information ready for image links.</p>
+      <button id="selectCsvBtn">Select CSV File…</button>
+      <div class="file-info" id="csvFileInfo"></div>
+    </div>
+
+    <!-- Image Folder Upload Section -->
+    <div class="upload-section">
+      <h2>Step 2: Upload Image Folder</h2>
+      <p>Select the folder containing your product images. Images will be processed in the order they appear in the folder.</p>
+      <button id="selectFolderBtn">Select Folder…</button>
+      <div class="file-info" id="imageFolderInfo"></div>
+    </div>
+
+    <div class="buttons">
+      <button id="processBtn" class="primary" disabled>Process CSV and Images</button>
+      <button id="downloadCsvBtn" class="secondary" disabled>Download Completed CSV</button>
+    </div>
+
+    <div class="status" id="status">Ready. Upload your CSV and image folder to begin.</div>
+
+    <div class="progress-wrapper">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <textarea id="output" placeholder="Processing status and results will appear here…" readonly></textarea>
+
+    <div class="how-to">
+      <strong>How to use:</strong><br /><br />
+      Only supports 1 image per item. Images are matched to CSV rows in order (1st image → 1st row, 2nd image → 2nd row, etc.). The tool will populate the "Image URL 1" column in your Whatnot CSV.<br /><br />
+      1. Prepare your Whatnot inventory CSV with all product information (the "Image URL 1" column will be populated automatically)<br />
+      2. Upload your images to a local folder and sort by name (right click → "Sort by &gt; Name" on Mac). This ensures proper image order!<br />
+      3. Click "Select CSV File…" and choose your inventory CSV<br />
+      4. Click "Select Folder…" and choose your folder of images<br />
+      5. Click "Process CSV and Images" to upload images to Litterbox and match them to your CSV<br />
+      6. Click "Download Completed CSV" to get your CSV with image URLs added to the "Image URL 1" column
+    </div>
+
+    <!-- Hidden file inputs -->
+    <input id="csvInput" type="file" accept=".csv" />
+    <input id="fileInput" type="file" multiple webkitdirectory directory />
+  </div>
+
+  <script>
+    // DOM elements
+    const selectCsvBtn = document.getElementById('selectCsvBtn');
+    const selectFolderBtn = document.getElementById('selectFolderBtn');
+    const processBtn = document.getElementById('processBtn');
+    const downloadCsvBtn = document.getElementById('downloadCsvBtn');
+    const csvInput = document.getElementById('csvInput');
+    const fileInput = document.getElementById('fileInput');
+    const statusEl = document.getElementById('status');
+    const progressBar = document.getElementById('progressBar');
+    const outputEl = document.getElementById('output');
+    const csvFileInfo = document.getElementById('csvFileInfo');
+    const imageFolderInfo = document.getElementById('imageFolderInfo');
+
+    const LITTERBOX_URL = 'https://litterbox.catbox.moe/resources/internals/api.php';
+    const EXPIRATION = '24h';
+
+    // State
+    let csvData = null;
+    let csvHeaders = null;
+    let imageColumnIndex = null;
+    let imageFiles = [];
+
+    // Whatnot CSV uses "Image URL 1" as the column name for images
+    const IMAGE_COLUMN_NAME = 'Image URL 1';
+    
+    // Fallback column names to search for if exact match not found
+    const IMAGE_COLUMN_NAMES = [
+      'image url 1', 'image_url_1', 'image url', 'image_url', 'image',
+      'photo url 1', 'photo_url_1', 'photo url', 'photo_url',
+      'picture url 1', 'picture_url_1', 'picture url', 'picture_url'
+    ];
+
+    function isImageFile(file) {
+      return /\.(jpe?g|png|gif|webp)$/i.test(file.name);
+    }
+
+    function setProgress(current, total) {
+      const pct = total > 0 ? (current / total) * 100 : 0;
+      progressBar.style.width = pct + '%';
+    }
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function appendOutput(text) {
+      outputEl.value += text + '\n';
+      outputEl.scrollTop = outputEl.scrollHeight;
+    }
+
+    function clearOutput() {
+      outputEl.value = '';
+    }
+
+    function updateProcessButton() {
+      const hasCsv = csvData !== null;
+      const hasImages = imageFiles.length > 0;
+      processBtn.disabled = !(hasCsv && hasImages);
+    }
+
+    function findImageColumn(headers) {
+      if (!headers || !headers.length) return null;
+      
+      // First, try exact match for "Image URL 1" (case insensitive)
+      for (let i = 0; i < headers.length; i++) {
+        const header = (headers[i] || '').trim();
+        if (header.toLowerCase() === IMAGE_COLUMN_NAME.toLowerCase()) {
+          return i;
+        }
+      }
+      
+      // Fallback: search for other common image column names
+      const lowerHeaders = headers.map(h => (h || '').toLowerCase().trim());
+      for (let i = 0; i < lowerHeaders.length; i++) {
+        if (IMAGE_COLUMN_NAMES.includes(lowerHeaders[i])) {
+          return i;
+        }
+      }
+      
+      return null;
+    }
+
+    async function uploadFileToLitterbox(file, retries = 3) {
+      let lastError;
+      
+      for (let attempt = 1; attempt <= retries; attempt++) {
+        // Create fresh FormData for each attempt
+        const formData = new FormData();
+        formData.append('reqtype', 'fileupload');
+        formData.append('time', EXPIRATION);
+        formData.append('fileToUpload', file);
+        
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 60000); // 60 second timeout
+          
+          const resp = await fetch(LITTERBOX_URL, {
+            method: 'POST',
+            body: formData,
+            signal: controller.signal
+          });
+          
+          clearTimeout(timeoutId);
+
+          if (!resp.ok) {
+            const errorText = await resp.text().catch(() => '');
+            throw new Error(`HTTP ${resp.status}${errorText ? ': ' + errorText.substring(0, 100) : ''}`);
+          }
+
+          const text = (await resp.text()).trim();
+          
+          // Validate that we got a URL back
+          if (!text || (!text.startsWith('http://') && !text.startsWith('https://'))) {
+            throw new Error(`Invalid response: ${text.substring(0, 100)}`);
+          }
+          
+          // Log retry success if it wasn't the first attempt
+          if (attempt > 1) {
+            console.log(`Upload succeeded on attempt ${attempt} for ${file.name}`);
+          }
+          
+          return text;
+        } catch (err) {
+          lastError = err;
+          
+          // Don't retry on abort (timeout)
+          if (err.name === 'AbortError') {
+            throw new Error('Upload timeout (60s)');
+          }
+          
+          // Wait before retrying (exponential backoff)
+          if (attempt < retries) {
+            const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000); // 1s, 2s, 4s max
+            console.log(`Retrying upload for ${file.name} in ${delay}ms (attempt ${attempt + 1}/${retries})`);
+            await new Promise(resolve => setTimeout(resolve, delay));
+          }
+        }
+      }
+      
+      throw lastError || new Error('Upload failed after retries');
+    }
+
+    // CSV file selection
+    selectCsvBtn.addEventListener('click', () => {
+      csvInput.value = '';
+      csvInput.click();
+    });
+
+    csvInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) {
+        setStatus('No CSV file selected.');
+        return;
+      }
+
+      setStatus('Reading CSV file...');
+      csvFileInfo.textContent = `✓ ${file.name}`;
+      csvFileInfo.classList.add('has-file');
+
+      try {
+        const text = await file.text();
+        
+        Papa.parse(text, {
+          header: true,
+          skipEmptyLines: true,
+          quotes: true, // Handle quoted fields properly
+          complete: (results) => {
+            if (results.errors.length > 0) {
+              console.warn('CSV parsing warnings:', results.errors);
+            }
+
+            csvHeaders = results.meta.fields || (results.data.length > 0 ? Object.keys(results.data[0]) : []);
+            csvData = results.data || [];
+            
+            if (csvData.length === 0) {
+              setStatus('CSV file is empty or has no data rows.');
+              csvFileInfo.classList.remove('has-file');
+              csvData = null;
+              csvHeaders = null;
+              updateProcessButton();
+              return;
+            }
+            
+            // Find image column
+            imageColumnIndex = findImageColumn(csvHeaders);
+            
+            const rowCount = csvData.length;
+            const imageColName = imageColumnIndex !== null 
+              ? csvHeaders[imageColumnIndex] 
+              : 'NOT FOUND';
+            
+            appendOutput(`CSV loaded: ${rowCount} data rows, ${csvHeaders.length} columns`);
+            appendOutput(`Note: First image will map to Row 2 (Item 1) in your CSV`);
+            if (imageColumnIndex !== null) {
+              appendOutput(`✓ Image column found: "${imageColName}"`);
+            } else {
+              appendOutput(`⚠️ "${IMAGE_COLUMN_NAME}" column not found. Will create it if needed.`);
+            }
+            
+            setStatus(`CSV loaded: ${rowCount} rows ready for processing.`);
+            updateProcessButton();
+          },
+          error: (error) => {
+            setStatus('Error reading CSV: ' + error.message);
+            csvFileInfo.classList.remove('has-file');
+            csvData = null;
+            updateProcessButton();
+          }
+        });
+      } catch (err) {
+        setStatus('Error reading CSV file: ' + err.message);
+        csvFileInfo.classList.remove('has-file');
+        csvData = null;
+        updateProcessButton();
+      }
+    });
+
+    // Image folder selection
+    selectFolderBtn.addEventListener('click', () => {
+      fileInput.value = '';
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      if (!e.target.files || !e.target.files.length) {
+        setStatus('No folder selected.');
+        return;
+      }
+
+      const files = Array.from(e.target.files).filter(isImageFile);
+      files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+      if (!files.length) {
+        setStatus('No image files found in the selected folder.');
+        imageFolderInfo.classList.remove('has-file');
+        imageFiles = [];
+        updateProcessButton();
+        return;
+      }
+
+      imageFiles = files;
+      imageFolderInfo.textContent = `✓ ${files.length} images selected`;
+      imageFolderInfo.classList.add('has-file');
+      setStatus(`${files.length} images ready for upload.`);
+      updateProcessButton();
+    });
+
+    // Process CSV and images
+    processBtn.addEventListener('click', async () => {
+      if (!csvData || imageFiles.length === 0) {
+        setStatus('Please upload both CSV and images.');
+        return;
+      }
+
+      processBtn.disabled = true;
+      downloadCsvBtn.disabled = true;
+      clearOutput();
+      setProgress(0, 1);
+
+      const totalImages = imageFiles.length;
+      const totalRows = csvData.length;
+      
+      appendOutput(`Processing ${totalImages} images for ${totalRows} CSV data rows...`);
+      appendOutput(`Mapping: 1st image → Row 2 (Item 1), 2nd image → Row 3 (Item 2), etc.`);
+      
+      // Determine target column name for display
+      const displayColumnName = imageColumnIndex !== null 
+        ? csvHeaders[imageColumnIndex] 
+        : `"${IMAGE_COLUMN_NAME}" (will create)`;
+      appendOutput(`Image column: ${displayColumnName}`);
+      appendOutput('');
+
+      if (totalImages > totalRows) {
+        appendOutput(`⚠️ WARNING: More images (${totalImages}) than CSV rows (${totalRows}). Extra images will be ignored.`);
+      } else if (totalImages < totalRows) {
+        appendOutput(`⚠️ WARNING: Fewer images (${totalImages}) than CSV rows (${totalRows}). Some rows will not have images.`);
+      }
+
+      setStatus(`Uploading ${totalImages} images to Litterbox (24h)…`);
+
+      const imageUrls = [];
+      let uploaded = 0;
+
+      // Upload images with delay between uploads to avoid rate limiting
+      for (let i = 0; i < totalImages; i++) {
+        const file = imageFiles[i];
+        
+        // Add delay between uploads (except for the first one)
+        if (i > 0) {
+          await new Promise(resolve => setTimeout(resolve, 500)); // 500ms delay
+        }
+        
+        try {
+          const fileSize = file.size ? ` (${(file.size / 1024 / 1024).toFixed(2)}MB)` : '';
+          setStatus(`Uploading ${i + 1}/${totalImages}: ${file.name}${fileSize}`);
+          const url = await uploadFileToLitterbox(file);
+          imageUrls.push(url);
+          appendOutput(`✓ ${i + 1}/${totalImages}: ${file.name} → ${url}`);
+        } catch (err) {
+          console.error('Upload failed for', file.name, err);
+          const errorMsg = err.message || 'Unknown error';
+          imageUrls.push('');
+          appendOutput(`✗ ${i + 1}/${totalImages}: ERROR uploading ${file.name} - ${errorMsg}`);
+        }
+        uploaded += 1;
+        setProgress(uploaded, totalImages);
+      }
+
+      appendOutput('');
+      
+      // Summary of uploads
+      const successfulUploads = imageUrls.filter(url => url).length;
+      const failedUploads = totalImages - successfulUploads;
+      
+      if (failedUploads > 0) {
+        appendOutput(`⚠️ Upload summary: ${successfulUploads} succeeded, ${failedUploads} failed`);
+        appendOutput('Failed images will have empty Image URL 1 in the CSV.');
+      } else {
+        appendOutput(`✓ All ${successfulUploads} images uploaded successfully`);
+      }
+      
+      appendOutput('');
+      appendOutput('Applying image URLs to CSV...');
+
+      // Determine which column to use for images
+      // Whatnot CSV uses "Image URL 1" as the standard column name
+      let targetColumnName;
+
+      if (imageColumnIndex !== null) {
+        // Use the existing image column
+        targetColumnName = csvHeaders[imageColumnIndex];
+        appendOutput(`Using existing column: "${targetColumnName}"`);
+      } else {
+        // Try to find existing column with different casing or similar name
+        const existingIndex = csvHeaders.findIndex(h => {
+          const lowerH = (h || '').toLowerCase().trim();
+          return IMAGE_COLUMN_NAMES.includes(lowerH) || 
+                 lowerH === IMAGE_COLUMN_NAME.toLowerCase();
+        });
+        
+        if (existingIndex >= 0) {
+          targetColumnName = csvHeaders[existingIndex];
+          appendOutput(`Found image column: "${targetColumnName}"`);
+          imageColumnIndex = existingIndex; // Update for consistency
+        } else {
+          // Add "Image URL 1" column (Whatnot standard)
+          targetColumnName = IMAGE_COLUMN_NAME;
+          csvHeaders.push(targetColumnName);
+          imageColumnIndex = csvHeaders.length - 1; // Update index for consistency
+          appendOutput(`Created new column: "${targetColumnName}"`);
+        }
+      }
+
+      // Apply image URLs to CSV rows
+      // Ensure all rows have the target column
+      for (let i = 0; i < totalRows; i++) {
+        if (!csvData[i]) {
+          csvData[i] = {};
+        }
+      }
+
+      let imagesApplied = 0;
+      const rowsToProcess = Math.min(totalRows, imageUrls.length);
+      for (let i = 0; i < rowsToProcess; i++) {
+        if (imageUrls[i]) {
+          csvData[i][targetColumnName] = imageUrls[i];
+          imagesApplied++;
+        }
+      }
+
+      const failedCount = totalRows - imagesApplied;
+      appendOutput(`✓ Applied ${imagesApplied} image URLs to CSV`);
+      if (failedCount > 0) {
+        appendOutput(`⚠️ ${failedCount} rows have empty Image URL 1 (upload failures)`);
+      }
+      appendOutput('');
+      appendOutput('Processing complete! Click "Download Completed CSV" to save your file.');
+
+      const statusMsg = failedCount > 0 
+        ? `Done. Applied ${imagesApplied}/${totalRows} image URLs. ${failedCount} failed uploads.`
+        : `Done. Applied ${imagesApplied} image URLs to ${totalRows} CSV rows.`;
+      setStatus(statusMsg);
+      processBtn.disabled = false;
+      downloadCsvBtn.disabled = false;
+    });
+
+    // Download completed CSV
+    downloadCsvBtn.addEventListener('click', () => {
+      if (!csvData || !csvHeaders) {
+        setStatus('No processed CSV available.');
+        return;
+      }
+
+      try {
+        // Convert back to CSV using PapaParse
+        // Preserve all columns and maintain CSV format
+        const csv = Papa.unparse(csvData, {
+          columns: csvHeaders,
+          header: true,
+          quotes: true // Quote fields that contain commas or special characters
+        });
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'whatnot_inventory_with_images.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        
+        setStatus('Downloaded whatnot_inventory_with_images.csv');
+        appendOutput('✓ CSV downloaded successfully');
+      } catch (err) {
+        console.error('Download error:', err);
+        setStatus('Error generating CSV download.');
+      }
+    });
+  </script>
+</body>
+</html>
